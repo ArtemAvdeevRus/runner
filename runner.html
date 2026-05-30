@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Беговой трекер | Рабочая версия</title>
+    <title>Беговой трекер | История + мгновенный GPS</title>
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
@@ -15,7 +15,7 @@
 
         body {
             font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-            background: #111;
+            background: #0a0f1e;
             color: #fff;
             height: 100vh;
             overflow: hidden;
@@ -26,24 +26,23 @@
             height: 100vh;
             width: 100vw;
             z-index: 1;
-            background: #1a2a32; /* цвет фона пока грузится карта */
         }
 
+        /* Верхняя панель со статистикой */
         .stats-panel {
             position: fixed;
             top: 16px;
             left: 16px;
             right: 16px;
-            background: rgba(0, 0, 0, 0.8);
+            background: rgba(0, 0, 0, 0.75);
             backdrop-filter: blur(12px);
             border-radius: 28px;
-            padding: 12px 20px;
+            padding: 10px 16px;
             display: flex;
             justify-content: space-between;
             align-items: baseline;
             z-index: 10;
             font-weight: 600;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
             border: 0.5px solid rgba(255,255,255,0.2);
             pointer-events: none;
         }
@@ -54,26 +53,25 @@
         }
 
         .stat-label {
-            font-size: 12px;
+            font-size: 11px;
             opacity: 0.7;
             letter-spacing: 0.5px;
         }
 
         .stat-value {
-            font-size: 22px;
+            font-size: 20px;
             font-weight: 700;
-            line-height: 1.2;
         }
 
         .unit {
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 400;
-            margin-left: 2px;
         }
 
+        /* Кнопка управления бегом */
         .action-button {
             position: fixed;
-            bottom: 32px;
+            bottom: 28px;
             left: 50%;
             transform: translateX(-50%);
             background: #00b4d8;
@@ -81,19 +79,14 @@
             color: white;
             font-size: 20px;
             font-weight: bold;
-            padding: 16px 32px;
+            padding: 14px 28px;
             border-radius: 48px;
             z-index: 20;
             cursor: pointer;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.4);
             transition: all 0.2s ease;
-            width: 220px;
+            width: 210px;
             text-align: center;
-            font-weight: 700;
-        }
-
-        .action-button:active {
-            transform: translateX(-50%) scale(0.96);
         }
 
         .action-button.running {
@@ -106,334 +99,481 @@
             cursor: not-allowed;
         }
 
+        /* Кнопка истории (выплывающее меню) */
+        .history-button {
+            position: fixed;
+            bottom: 28px;
+            right: 20px;
+            background: #2c3e66;
+            border: none;
+            color: white;
+            width: 52px;
+            height: 52px;
+            border-radius: 30px;
+            font-size: 26px;
+            cursor: pointer;
+            z-index: 20;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            backdrop-filter: blur(8px);
+            background: rgba(44, 62, 102, 0.85);
+            transition: 0.2s;
+        }
+
+        .history-button:active {
+            transform: scale(0.94);
+        }
+
+        /* Индикатор GPS */
         .gps-status {
             position: fixed;
             bottom: 16px;
-            right: 16px;
+            left: 16px;
             background: rgba(0,0,0,0.7);
-            padding: 8px 14px;
+            padding: 6px 12px;
             border-radius: 20px;
-            font-size: 12px;
+            font-size: 11px;
             z-index: 10;
-            pointer-events: none;
             backdrop-filter: blur(4px);
             font-weight: 500;
+            pointer-events: none;
         }
 
-        @media (max-width: 600px) {
-            .stat-value { font-size: 18px; }
-            .stat-label { font-size: 10px; }
-            .action-button { width: 200px; padding: 14px 20px; font-size: 18px; }
+        /* ВЫПЛЫВАЮЩЕЕ МЕНЮ (bottom sheet) */
+        .bottom-sheet {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: #11181c;
+            border-radius: 24px 24px 0 0;
+            z-index: 30;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
+            max-height: 70vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 -4px 20px rgba(0,0,0,0.5);
+            border-top: 1px solid rgba(255,255,255,0.15);
+        }
+
+        .bottom-sheet.open {
+            transform: translateY(0);
+        }
+
+        .sheet-header {
+            padding: 16px 20px;
+            font-size: 18px;
+            font-weight: bold;
+            border-bottom: 1px solid #2a3a44;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .close-sheet {
+            background: none;
+            border: none;
+            color: #ff9f4a;
+            font-size: 24px;
+            cursor: pointer;
+            padding: 0 8px;
+        }
+
+        .history-list {
+            overflow-y: auto;
+            padding: 8px 0;
+            flex: 1;
+        }
+
+        .workout-item {
+            background: #1e2a32;
+            margin: 8px 16px;
+            padding: 12px 16px;
+            border-radius: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .workout-info {
+            flex: 1;
+        }
+
+        .workout-date {
+            font-size: 13px;
+            opacity: 0.7;
+        }
+
+        .workout-stats {
+            font-weight: bold;
+            font-size: 15px;
+        }
+
+        .delete-workout {
+            background: #b91c2c;
+            border: none;
+            color: white;
+            padding: 6px 14px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .empty-history {
+            text-align: center;
+            padding: 40px;
+            opacity: 0.6;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 25;
+            opacity: 0;
+            visibility: hidden;
+            transition: 0.2s;
+        }
+
+        .overlay.show {
+            opacity: 1;
+            visibility: visible;
         }
     </style>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body>
 
 <div id="map"></div>
 
 <div class="stats-panel">
-    <div class="stat">
-        <div class="stat-label">ДИСТАНЦИЯ</div>
-        <div class="stat-value"><span id="distance">0.00</span><span class="unit">км</span></div>
-    </div>
-    <div class="stat">
-        <div class="stat-label">СКОРОСТЬ</div>
-        <div class="stat-value"><span id="speed">0.0</span><span class="unit">км/ч</span></div>
-    </div>
-    <div class="stat">
-        <div class="stat-label">ВРЕМЯ</div>
-        <div class="stat-value"><span id="time">00:00</span></div>
-    </div>
+    <div class="stat"><div class="stat-label">ДИСТАНЦИЯ</div><div class="stat-value"><span id="distance">0.00</span><span class="unit">км</span></div></div>
+    <div class="stat"><div class="stat-label">СКОРОСТЬ</div><div class="stat-value"><span id="speed">0.0</span><span class="unit">км/ч</span></div></div>
+    <div class="stat"><div class="stat-label">ВРЕМЯ</div><div class="stat-value"><span id="time">00:00</span></div></div>
 </div>
 
-<button id="runBtn" class="action-button" disabled>🏃‍♂️ НАЧАТЬ</button>
-<div class="gps-status" id="gpsStatus">⏳ Инициализация карты...</div>
+<button id="runBtn" class="action-button" disabled>🏃‍♂️ СТАРТ</button>
+<button id="historyBtn" class="history-button">📋</button>
+<div id="gpsStatus" class="gps-status">🛰️ Запрос GPS...</div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<!-- Overlay для затемнения -->
+<div id="overlay" class="overlay"></div>
+
+<!-- Bottom sheet (выплывающее меню) -->
+<div id="historySheet" class="bottom-sheet">
+    <div class="sheet-header">
+        📋 ПРОШЛЫЕ ТРЕНИРОВКИ
+        <button id="closeSheetBtn" class="close-sheet">✕</button>
+    </div>
+    <div id="historyList" class="history-list">
+        <div class="empty-history">Нет сохранённых тренировок</div>
+    </div>
+</div>
 
 <script>
     // ---------- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ----------
     let map;
-    let trailLine;
-    let userMarker;
+    let trailLine;          // полилиния трека
+    let userMarker;         // маркер бегуна
     let isRunning = false;
     let watchId = null;
-    let positions = [];
+    let positions = [];     // массив {lat, lng, timestamp}
     let startTime = null;
     let timerInterval = null;
-    let gpsReady = false;      // флаг, что GPS получил первый сигнал
-    let mapInitialized = false;
-    
+    let gpsReady = false;   // получен первый точный сигнал
+    let lastKnownCoords = null; // для мгновенного старта
+
     // DOM элементы
     const distanceSpan = document.getElementById('distance');
     const speedSpan = document.getElementById('speed');
     const timeSpan = document.getElementById('time');
     const runBtn = document.getElementById('runBtn');
     const gpsStatusSpan = document.getElementById('gpsStatus');
-    
+    const historyBtn = document.getElementById('historyBtn');
+    const historySheet = document.getElementById('historySheet');
+    const overlay = document.getElementById('overlay');
+    const closeSheetBtn = document.getElementById('closeSheetBtn');
+    const historyListDiv = document.getElementById('historyList');
+
+    // ---------- РАБОТА С ИСТОРИЕЙ (localStorage) ----------
+    let workouts = []; // массив объектов { id, date, distanceKm, durationSec, avgSpeed, path? (не храним путь для краткости) }
+
+    function loadWorkoutsFromStorage() {
+        const stored = localStorage.getItem('workoutHistory');
+        if (stored) {
+            workouts = JSON.parse(stored);
+        } else {
+            workouts = [];
+        }
+        renderHistoryList();
+    }
+
+    function saveWorkoutsToStorage() {
+        localStorage.setItem('workoutHistory', JSON.stringify(workouts));
+    }
+
+    function addWorkout(distanceKm, durationSec, avgSpeedKmh) {
+        const newWorkout = {
+            id: Date.now(),
+            date: new Date().toLocaleString(),
+            distanceKm: parseFloat(distanceKm.toFixed(2)),
+            durationSec: durationSec,
+            avgSpeed: parseFloat(avgSpeedKmh.toFixed(1))
+        };
+        workouts.unshift(newWorkout); // новые сверху
+        saveWorkoutsToStorage();
+        renderHistoryList();
+    }
+
+    function deleteWorkout(id) {
+        workouts = workouts.filter(w => w.id !== id);
+        saveWorkoutsToStorage();
+        renderHistoryList();
+    }
+
+    function renderHistoryList() {
+        if (!historyListDiv) return;
+        if (workouts.length === 0) {
+            historyListDiv.innerHTML = '<div class="empty-history">🏃‍♂️ Пока ни одной тренировки</div>';
+            return;
+        }
+        let html = '';
+        for (let w of workouts) {
+            const durationMin = Math.floor(w.durationSec / 60);
+            const durationSecRem = w.durationSec % 60;
+            const timeStr = `${durationMin}:${durationSecRem.toString().padStart(2,'0')}`;
+            html += `
+                <div class="workout-item">
+                    <div class="workout-info">
+                        <div class="workout-date">${w.date}</div>
+                        <div class="workout-stats">📏 ${w.distanceKm} км &nbsp;| ⏱️ ${timeStr} &nbsp;| ⚡ ${w.avgSpeed} км/ч</div>
+                    </div>
+                    <button class="delete-workout" data-id="${w.id}">🗑️</button>
+                </div>
+            `;
+        }
+        historyListDiv.innerHTML = html;
+        // навесить обработчики удаления
+        document.querySelectorAll('.delete-workout').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = parseInt(btn.getAttribute('data-id'));
+                deleteWorkout(id);
+            });
+        });
+    }
+
     // ---------- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ----------
     function formatTime(seconds) {
         const mins = Math.floor(seconds / 60);
         const secs = Math.floor(seconds % 60);
-        return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        return `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
     }
-    
+
     function haversineDistance(lat1, lon1, lat2, lon2) {
         const R = 6371000;
         const phi1 = lat1 * Math.PI / 180;
         const phi2 = lat2 * Math.PI / 180;
         const deltaPhi = (lat2 - lat1) * Math.PI / 180;
         const deltaLambda = (lon2 - lon1) * Math.PI / 180;
-        
-        const a = Math.sin(deltaPhi/2) * Math.sin(deltaPhi/2) +
-                  Math.cos(phi1) * Math.cos(phi2) *
-                  Math.sin(deltaLambda/2) * Math.sin(deltaLambda/2);
+        const a = Math.sin(deltaPhi/2)**2 + Math.cos(phi1)*Math.cos(phi2)*Math.sin(deltaLambda/2)**2;
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
         return R * c;
     }
-    
+
+    function getTotalDistance(positionsArr) {
+        let totalM = 0;
+        for (let i = 1; i < positionsArr.length; i++) {
+            totalM += haversineDistance(positionsArr[i-1].lat, positionsArr[i-1].lng, positionsArr[i].lat, positionsArr[i].lng);
+        }
+        return totalM / 1000;
+    }
+
     function updateStatsUI() {
         if (!isRunning) return;
-        
-        // Дистанция
-        let totalDistanceKm = 0;
-        for (let i = 1; i < positions.length; i++) {
-            const p1 = positions[i-1];
-            const p2 = positions[i];
-            const distMeters = haversineDistance(p1.lat, p1.lng, p2.lat, p2.lng);
-            totalDistanceKm += distMeters / 1000;
-        }
-        distanceSpan.innerText = totalDistanceKm.toFixed(2);
-        
-        // Текущая скорость
-        let currentSpeedKmh = 0;
+        const totalKm = getTotalDistance(positions);
+        distanceSpan.innerText = totalKm.toFixed(2);
+
+        let currentSpeed = 0;
         if (positions.length >= 2) {
-            const last = positions[positions.length - 1];
-            const prev = positions[positions.length - 2];
-            const distM = haversineDistance(prev.lat, prev.lng, last.lat, last.lng);
-            const timeDeltaSec = (last.timestamp - prev.timestamp) / 1000;
-            if (timeDeltaSec > 0 && distM > 0) {
-                currentSpeedKmh = (distM / timeDeltaSec) * 3.6;
-                currentSpeedKmh = Math.min(35, Math.max(0, currentSpeedKmh));
+            const p1 = positions[positions.length-2];
+            const p2 = positions[positions.length-1];
+            const dt = (p2.timestamp - p1.timestamp) / 1000;
+            if (dt > 0) {
+                const distM = haversineDistance(p1.lat, p1.lng, p2.lat, p2.lng);
+                currentSpeed = (distM / dt) * 3.6;
+                if (currentSpeed > 40) currentSpeed = 0;
             }
         }
-        speedSpan.innerText = currentSpeedKmh.toFixed(1);
-        
-        // Время
-        const elapsedSec = (Date.now() - startTime) / 1000;
-        timeSpan.innerText = formatTime(elapsedSec);
+        speedSpan.innerText = currentSpeed.toFixed(1);
+
+        const elapsed = (Date.now() - startTime) / 1000;
+        timeSpan.innerText = formatTime(elapsed);
     }
-    
+
     function redrawTrail() {
         if (!trailLine) return;
         const latlngs = positions.map(p => [p.lat, p.lng]);
         trailLine.setLatLngs(latlngs);
-        
-        if (positions.length > 0 && isRunning) {
-            const last = positions[positions.length - 1];
-            map.setView([last.lat, last.lng], Math.max(map.getZoom(), 15), { animate: true });
+        if (positions.length && isRunning) {
+            const last = positions[positions.length-1];
+            map.setView([last.lat, last.lng], Math.max(map.getZoom(), 16), { animate: true });
         }
     }
-    
+
     function updateMarker(lat, lng) {
-        if (userMarker) {
-            userMarker.setLatLng([lat, lng]);
-        } else {
-            userMarker = L.marker([lat, lng], {
-                icon: L.divIcon({
-                    html: '🏃‍♂️',
-                    className: 'runner-icon',
-                    iconSize: [32, 32]
-                })
-            }).addTo(map);
-        }
+        if (userMarker) userMarker.setLatLng([lat, lng]);
+        else userMarker = L.marker([lat, lng]).addTo(map);
     }
-    
-    // ---------- ОСНОВНАЯ ЛОГИКА GPS ----------
-    function handlePosition(position) {
+
+    // ---------- ОБРАБОТКА GPS (МГНОВЕННЫЙ ОТКЛИК) ----------
+    function onGpsPosition(position) {
         const { latitude, longitude, accuracy } = position.coords;
-        
-        // Активируем кнопку, если GPS получил координаты
+        lastKnownCoords = { lat: latitude, lng: longitude, timestamp: Date.now() };
+
         if (!gpsReady) {
             gpsReady = true;
             runBtn.disabled = false;
             gpsStatusSpan.innerHTML = "✅ GPS готов. Нажмите СТАРТ";
             gpsStatusSpan.style.color = "#aaffaa";
         }
-        
-        gpsStatusSpan.innerHTML = `📍 Точность: ${accuracy.toFixed(0)}м • ${isRunning ? 'Трекинг...' : 'Ожидание старта'}`;
-        if (accuracy > 30) {
-            gpsStatusSpan.style.color = "#ffaa66";
-        } else {
-            gpsStatusSpan.style.color = "#aaffaa";
-        }
-        
-        // Всегда показываем маркер на карте
+        gpsStatusSpan.innerHTML = `📍 Точность: ${accuracy.toFixed(0)}м • ${isRunning ? 'запись' : 'ожидание'}`;
+        if (accuracy > 25) gpsStatusSpan.style.color = "#ffaa66";
+        else gpsStatusSpan.style.color = "#aaffaa";
+
         updateMarker(latitude, longitude);
-        
-        // Если не в режиме бега - просто центрируем карту по текущей позиции
         if (!isRunning) {
             map.setView([latitude, longitude], 16);
             return;
         }
-        
-        // Режим бега: добавляем точку в трек
-        const newPoint = {
-            lat: latitude,
-            lng: longitude,
-            timestamp: Date.now()
-        };
-        
+
+        // Режим бега: добавляем точку
+        const newPoint = { lat: latitude, lng: longitude, timestamp: Date.now() };
         positions.push(newPoint);
         redrawTrail();
         updateStatsUI();
     }
-    
-    function handleError(err) {
-        console.error("GPS Error:", err);
-        let msg = "";
-        switch(err.code) {
-            case 1: msg = "❌ Нет разрешения на геолокацию. Разрешите доступ в браузере"; break;
-            case 2: msg = "❌ Позиция недоступна. Выйдите на улицу"; break;
-            case 3: msg = "⏱️ Таймаут GPS. Проверьте сигнал"; break;
-            default: msg = "❌ Ошибка GPS: " + err.message;
-        }
+
+    function onGpsError(err) {
+        console.error(err);
+        let msg = '';
+        if (err.code === 1) msg = '❌ Нет разрешения на геолокацию';
+        else if (err.code === 2) msg = '❌ Сигнал GPS слабый, выйдите на улицу';
+        else if (err.code === 3) msg = '⏱️ Таймаут GPS, попробуйте перезагрузить';
+        else msg = '❌ Ошибка GPS';
         gpsStatusSpan.innerHTML = msg;
         gpsStatusSpan.style.color = "#ff8888";
         runBtn.disabled = true;
-        runBtn.title = "Дождитесь сигнала GPS";
     }
-    
-    function startTracking() {
+
+    function startGpsWatcher() {
         if (watchId !== null) return;
         if (!navigator.geolocation) {
-            gpsStatusSpan.innerHTML = "❌ Ваш браузер не поддерживает геолокацию";
+            gpsStatusSpan.innerHTML = "❌ Браузер не поддерживает GPS";
             return;
         }
         const options = {
             enableHighAccuracy: true,
-            timeout: 15000,
-            maximumAge: 5000
+            timeout: 10000,
+            maximumAge: 0     // мгновенно, не использовать кэшированные данные
         };
-        watchId = navigator.geolocation.watchPosition(handlePosition, handleError, options);
+        watchId = navigator.geolocation.watchPosition(onGpsPosition, onGpsError, options);
     }
-    
-    function stopTracking() {
+
+    function stopGpsWatcher() {
         if (watchId !== null) {
             navigator.geolocation.clearWatch(watchId);
             watchId = null;
         }
     }
-    
-    function resetRunUI() {
-        isRunning = false;
-        positions = [];
-        if (trailLine) trailLine.setLatLngs([]);
-        distanceSpan.innerText = "0.00";
-        speedSpan.innerText = "0.0";
-        timeSpan.innerText = "00:00";
-        if (timerInterval) {
-            clearInterval(timerInterval);
-            timerInterval = null;
-        }
-        startTime = null;
-        runBtn.innerText = "🏃‍♂️ НАЧАТЬ";
-        runBtn.classList.remove("running");
-    }
-    
-    function startRun() {
-        if (!gpsReady) {
-            gpsStatusSpan.innerHTML = "⏳ Подождите, GPS ещё не готов...";
-            return;
-        }
-        
-        // Сброс предыдущей пробежки
-        if (positions.length > 0) {
-            positions = [];
-            trailLine.setLatLngs([]);
-        }
-        
-        isRunning = true;
-        startTime = Date.now();
-        positions = [];
-        
-        if (timerInterval) clearInterval(timerInterval);
-        timerInterval = setInterval(() => {
-            if (isRunning && startTime) {
-                updateStatsUI();
-            }
-        }, 300);
-        
-        runBtn.innerText = "⏹️ ЗАКОНЧИТЬ";
-        runBtn.classList.add("running");
-        gpsStatusSpan.innerHTML = "🏃‍♂️ Бежим! Трек записывается...";
-    }
-    
-    function stopRun() {
+
+    // ---------- ЛОГИКА ЗАБЕГА ----------
+    function finishWorkoutAndSave() {
         if (!isRunning) return;
-        isRunning = false;
-        if (timerInterval) {
-            clearInterval(timerInterval);
-            timerInterval = null;
+        const totalKm = getTotalDistance(positions);
+        const elapsedSec = (Date.now() - startTime) / 1000;
+        const avgSpeed = elapsedSec > 0 ? (totalKm / (elapsedSec / 3600)) : 0;
+        if (totalKm > 0.05) { // сохраняем только если больше 50 метров
+            addWorkout(totalKm, elapsedSec, avgSpeed);
         }
+        isRunning = false;
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = null;
         runBtn.innerText = "🏁 ГОТОВО";
         runBtn.classList.remove("running");
-        gpsStatusSpan.innerHTML = "✅ Пробежка завершена. Трек на карте";
-        
         setTimeout(() => {
-            if (!isRunning) {
-                runBtn.innerText = "🏃‍♂️ НАЧАТЬ";
-            }
-        }, 2000);
+            if (!isRunning) runBtn.innerText = "🏃‍♂️ СТАРТ";
+        }, 1500);
+        gpsStatusSpan.innerHTML = "✅ Пробежка сохранена!";
+        // Не сбрасываем трек с карты, чтобы пользователь видел маршрут
     }
-    
+
+    function startRun() {
+        if (!gpsReady) {
+            gpsStatusSpan.innerHTML = "⏳ GPS ещё не готов, подождите...";
+            return;
+        }
+        if (!lastKnownCoords) {
+            gpsStatusSpan.innerHTML = "⚠️ Нет позиции, подождите 2 секунды";
+            return;
+        }
+        isRunning = true;
+        startTime = Date.now();
+        positions = []; // новый трек
+        // Стартуем с текущей позиции
+        positions.push({ lat: lastKnownCoords.lat, lng: lastKnownCoords.lng, timestamp: Date.now() });
+        if (trailLine) trailLine.setLatLngs([]);
+        redrawTrail();
+        if (timerInterval) clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+            if (isRunning) updateStatsUI();
+        }, 400);
+        runBtn.innerText = "⏹️ СТОП";
+        runBtn.classList.add("running");
+        gpsStatusSpan.innerHTML = "🏃‍♂️ Бежим, трек записывается...";
+    }
+
     function onMainButtonClick() {
         if (isRunning) {
-            stopRun();
+            finishWorkoutAndSave();
         } else {
             startRun();
         }
     }
-    
-    // ---------- ИНИЦИАЛИЗАЦИЯ КАРТЫ (СРАЗУ ПОКАЗЫВАЕТСЯ) ----------
+
+    // ---------- ВЫПЛЫВАЮЩЕЕ МЕНЮ (открыть/закрыть) ----------
+    function openHistorySheet() {
+        historySheet.classList.add('open');
+        overlay.classList.add('show');
+        renderHistoryList(); // обновим на всякий случай
+    }
+    function closeHistorySheet() {
+        historySheet.classList.remove('open');
+        overlay.classList.remove('show');
+    }
+
+    // ---------- ИНИЦИАЛИЗАЦИЯ КАРТЫ ----------
     function initMap() {
-        // Создаём карту с центром по умолчанию (Москва), но потом GPS её сдвинет
-        map = L.map('map').setView([55.751244, 37.618423], 13);
-        
+        map = L.map('map').setView([55.751244, 37.618423], 14);
         L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> & CartoDB',
+            attribution: '&copy; OpenStreetMap & CartoDB',
             subdomains: 'abcd',
             maxZoom: 19
         }).addTo(map);
-        
-        trailLine = L.polyline([], { color: '#ff4d4d', weight: 6, opacity: 0.9 }).addTo(map);
-        
-        mapInitialized = true;
-        gpsStatusSpan.innerHTML = "🛰️ Запрос GPS... Разрешите доступ";
-        
-        // Стартуем GPS слежение (но кнопка пока disabled)
-        if (navigator.geolocation) {
-            startTracking();
-            // Дополнительно: запросим разово позицию для быстрого разрешения
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    // Это просто чтобы браузер запросил разрешение быстрее
-                    console.log("Получено разрешение GPS");
-                },
-                (err) => {
-                    if (err.code === 1) {
-                        gpsStatusSpan.innerHTML = "❌ Нет разрешения на геолокацию. Обновите страницу и разрешите доступ";
-                    }
-                }
-            );
-        } else {
-            gpsStatusSpan.innerHTML = "❌ Геолокация не поддерживается";
-        }
-        
-        runBtn.addEventListener("click", onMainButtonClick);
+        trailLine = L.polyline([], { color: '#ff4d4d', weight: 6, opacity: 0.85 }).addTo(map);
+        startGpsWatcher();
+        loadWorkoutsFromStorage();
+        // события кнопок
+        runBtn.addEventListener('click', onMainButtonClick);
+        historyBtn.addEventListener('click', openHistorySheet);
+        closeSheetBtn.addEventListener('click', closeHistorySheet);
+        overlay.addEventListener('click', closeHistorySheet);
+        // при клике вне листа закрываем
     }
-    
-    // Запускаем карту сразу после загрузки страницы
+
     window.addEventListener('load', initMap);
 </script>
 </body>
